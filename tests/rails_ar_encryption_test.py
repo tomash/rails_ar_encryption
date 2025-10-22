@@ -1,5 +1,5 @@
 import pytest
-from rails_ar_encryption.base import derive_key, decrypt
+from rails_ar_encryption.base import derive_key, decrypt, derive_key_rails8
 
 
 def test_derive_key_is_32_bits():
@@ -32,3 +32,14 @@ def test_decrypt_bad_tag_error():
 
     with pytest.raises(ValueError, match="MAC check failed"):
         decrypt(message, key)
+
+def test_decrypt_rails8_success():
+    password = "ptJvigCRrrlKX29kU4bx80FUmxmjUej0"
+    salt = "dMoxVXAxoRrnOutfiPyeYqtfMiFICTva"
+    message = {
+        "p": "knGKCfqpXS9d7JMZWrZbxEo=",
+        "h": {"iv": "/Gtg6OpYUvfCY0Vr", "at": "lriyszmnSx2mxBNQt84SlQ=="},
+    }
+
+    key = derive_key_rails8(password, salt)
+    assert decrypt(message, key) == "my_secret_message"
