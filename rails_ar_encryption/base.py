@@ -1,8 +1,10 @@
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from Crypto.Cipher import AES
 from Crypto.Hash import SHA1, SHA256
 from Crypto.Protocol.KDF import PBKDF2
+from Crypto.Random import get_random_bytes
 import zlib
+import hashlib
 
 
 def decrypt(message, key, c=False):
@@ -55,3 +57,85 @@ def derive_key_rails8(password, salt):
     key = PBKDF2(password, salt, 32, count=2**16, hmac_hash_module=SHA256)
     # key = hashlib.pbkdf2_hmac('sha256', password, salt, 65536, 32)
     return key
+
+
+def encrypt(message, key, c=False, deterministic=True):
+    """
+    Encrypt message using Rails 8 ActiveRecord Encryption compatible method.
+    Supports both deterministic and non-deterministic encryption modes.
+    
+    Args:
+        message: String message to encrypt
+        key: Encryption key (32 bytes)
+        c: Boolean indicating if the payload should be compressed with zlib (default: False)
+        deterministic: Boolean indicating if encryption should be deterministic (default: True)
+    
+    Returns:
+        Dictionary containing encrypted data with 'p' (payload) and 'h' (headers)
+    """
+    # Convert message to bytes if it's a string
+    if isinstance(message, str):
+        message_bytes = message.encode('utf-8')
+    else:
+        message_bytes = message
+    
+    # Compress data if requested
+    if c:
+        message_bytes = zlib.compress(message_bytes)
+    
+    # Generate IV based on encryption mode
+    if deterministic:
+        # Generate deterministic IV for deterministic encryption
+        iv = _generate_deterministic_iv(message_bytes, key)
+    else:
+        # Generate random IV for non-deterministic encryption
+        iv = _generate_random_iv()
+    
+    # Create AES-GCM cipher
+    cipher = AES.new(key, AES.MODE_GCM, nonce=iv)
+    
+    # Encrypt the data
+    ciphertext, tag = cipher.encrypt_and_digest(message_bytes)
+    
+    # Encode to base64
+    encrypted_payload = b64encode(ciphertext).decode('utf-8')
+    iv_b64 = b64encode(iv).decode('utf-8')
+    tag_b64 = b64encode(tag).decode('utf-8')
+    
+    # Create headers
+    headers = {
+        "iv": iv_b64,
+        "at": tag_b64
+    }
+    
+    # Add compression flag if compressed
+    if c:
+        headers["c"] = True
+    
+    return {
+        "p": encrypted_payload,
+        "h": headers
+    }
+
+
+def _generate_deterministic_iv(message_bytes, key):
+    """
+    Generate a deterministic IV for Rails 8 compatible deterministic encryption.
+    This mimics Rails' deterministic encryption approach.
+    """
+    # Create a hash of the message content and key to generate deterministic IV
+    # This ensures the same message always produces the same IV
+    hash_input = message_bytes + key
+    hash_result = hashlib.sha256(hash_input).digest()
+    
+    # Use first 12 bytes for IV (AES-GCM requires 12-byte IV)
+    return hash_result[:12]
+
+
+def _generate_random_iv():
+    """
+    Generate a random IV for non-deterministic encryption.
+    Uses cryptographically secure random number generation.
+    """
+    # Generate 12 random bytes for IV (AES-GCM requires 12-byte IV)
+    return get_random_bytes(12)
