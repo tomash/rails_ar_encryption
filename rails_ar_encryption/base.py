@@ -2,12 +2,17 @@ from base64 import b64decode
 from Crypto.Cipher import AES
 from Crypto.Hash import SHA1, SHA256
 from Crypto.Protocol.KDF import PBKDF2
+import zlib
 
 
-def decrypt(message, key):
+def decrypt(message, key, c=False):
     """
     Decrypt message just like it's done on Rails side, see:
     https://github.com/rails/rails/blob/main/activerecord/lib/active_record/encryption/cipher/aes256_gcm.rb
+    Args:
+        message: Dictionary containing encrypted data with 'p' (payload) and 'h' (headers)
+        key: Decryption key
+        c: Boolean indicating if the payload is compressed with zlib (default: False)
     """
     headers = message["h"]
 
@@ -17,7 +22,13 @@ def decrypt(message, key):
 
     cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
 
-    return cipher.decrypt_and_verify(ciphertext, tag).decode()
+    decrypted_data = cipher.decrypt_and_verify(ciphertext, tag)
+
+    # If compression is enabled, decompress the data
+    if c:
+        decrypted_data = zlib.decompress(decrypted_data)
+
+    return decrypted_data.decode()
 
 
 def derive_key(password, salt):
