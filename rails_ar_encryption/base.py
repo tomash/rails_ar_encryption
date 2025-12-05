@@ -5,6 +5,7 @@ from Crypto.Protocol.KDF import PBKDF2
 from Crypto.Random import get_random_bytes
 import zlib
 import hashlib
+import hmac
 
 
 def decrypt(message, key, c=False):
@@ -121,15 +122,15 @@ def encrypt(message, key, c=False, deterministic=True):
 def _generate_deterministic_iv(message_bytes, key):
     """
     Generate a deterministic IV for Rails 8 compatible deterministic encryption.
-    This mimics Rails' deterministic encryption approach.
+    Rails uses HMAC-SHA256 with the encryption key to generate deterministic IVs.
+    This ensures the same message always produces the same IV.
     """
-    # Create a hash of the message content and key to generate deterministic IV
-    # This ensures the same message always produces the same IV
-    hash_input = message_bytes + key
-    hash_result = hashlib.sha256(hash_input).digest()
+    # Rails uses HMAC-SHA256 of the message with the encryption key
+    # This is the standard approach for deterministic IV generation
+    hmac_result = hmac.new(key, message_bytes, hashlib.sha256).digest()
     
     # Use first 12 bytes for IV (AES-GCM requires 12-byte IV)
-    return hash_result[:12]
+    return hmac_result[:12]
 
 
 def _generate_random_iv():
